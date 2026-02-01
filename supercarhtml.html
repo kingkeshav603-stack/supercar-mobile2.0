@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Supercar 2.0 - Mobile Racing Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #87CEEB;
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            margin: 0 auto;
+            border: 2px solid #000;
+        }
+        .controls {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+        }
+        .control-btn {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            border: none;
+            background: #333;
+            color: white;
+            font-size: 24px;
+            cursor: pointer;
+            touch-action: none;
+        }
+        .control-btn:active {
+            background: #555;
+        }
+        .left-btn { position: absolute; left: 20px; bottom: 20px; }
+        .right-btn { position: absolute; right: 20px; bottom: 20px; }
+        .up-btn { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); }
+        .down-btn { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); }
+        .horn-btn { position: absolute; right: 20px; top: 20px; }
+        .lights-btn { position: absolute; left: 20px; top: 20px; }
+        .score {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: white;
+            font-size: 24px;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+        .game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 36px;
+            font-weight: bold;
+            text-align: center;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+    </style>
+</head>
+<body>
+    <div class="score">Score: 0</div>
+    <canvas id="gameCanvas" width="400" height="600"></canvas>
+
+    <!-- Mobile Controls -->
+    <button class="control-btn left-btn" id="leftBtn">←</button>
+    <button class="control-btn right-btn" id="rightBtn">→</button>
+    <button class="control-btn up-btn" id="upBtn">↑</button>
+    <button class="control-btn down-btn" id="downBtn">↓</button>
+    <button class="control-btn horn-btn" id="hornBtn">📢</button>
+    <button class="control-btn lights-btn" id="lightsBtn">💡</button>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.querySelector('.score');
+
+        // Game variables
+        let score = 0;
+        let gameRunning = true;
+        let obstacles = [];
+        let player = { x: 175, y: 500, width: 50, height: 100, speed: 5 };
+        let keys = {};
+
+        // Colors
+        const colors = {
+            sky: '#87CEEB',
+            grass: '#228B22',
+            road: '#808080',
+            car: '#FF0000',
+            obstacle: '#0000FF',
+            white: '#FFFFFF',
+            yellow: '#FFFF00'
+        };
+
+        // Touch controls
+        const leftBtn = document.getElementById('leftBtn');
+        const rightBtn = document.getElementById('rightBtn');
+        const upBtn = document.getElementById('upBtn');
+        const downBtn = document.getElementById('downBtn');
+        const hornBtn = document.getElementById('hornBtn');
+        const lightsBtn = document.getElementById('lightsBtn');
+
+        // Touch event listeners
+        leftBtn.addEventListener('touchstart', (e) => { e.preventDefault(); keys.ArrowLeft = true; });
+        leftBtn.addEventListener('touchend', (e) => { e.preventDefault(); keys.ArrowLeft = false; });
+        rightBtn.addEventListener('touchstart', (e) => { e.preventDefault(); keys.ArrowRight = true; });
+        rightBtn.addEventListener('touchend', (e) => { e.preventDefault(); keys.ArrowRight = false; });
+        upBtn.addEventListener('touchstart', (e) => { e.preventDefault(); keys.ArrowUp = true; });
+        upBtn.addEventListener('touchend', (e) => { e.preventDefault(); keys.ArrowUp = false; });
+        downBtn.addEventListener('touchstart', (e) => { e.preventDefault(); keys.ArrowDown = true; });
+        downBtn.addEventListener('touchend', (e) => { e.preventDefault(); keys.ArrowDown = false; });
+
+        hornBtn.addEventListener('touchstart', (e) => { e.preventDefault(); playHorn(); });
+        lightsBtn.addEventListener('touchstart', (e) => { e.preventDefault(); toggleLights(); });
+
+        // Keyboard controls
+        document.addEventListener('keydown', (e) => { keys[e.code] = true; });
+        document.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+        function playHorn() {
+            // Create a simple beep sound using Web Audio API
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+
+            oscillator.frequency.setValueAtTime(800, audioContext.currentTime);
+            oscillator.frequency.setValueAtTime(600, audioContext.currentTime + 0.1);
+
+            gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
+
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + 0.3);
+        }
+
+        function toggleLights() {
+            // Simple lights toggle (could add visual effect)
+            console.log('Lights toggled');
+        }
+
+        function createObstacle() {
+            return {
+                x: Math.random() * (canvas.width - 50),
+                y: -50,
+                width: 50,
+                height: 50,
+                speed: 3
+            };
+        }
+
+        function drawCar() {
+            // Car body
+            ctx.fillStyle = colors.car;
+            ctx.fillRect(player.x + 5, player.y + 30, 40, 50);
+
+            // Car roof
+            ctx.fillStyle = '#404040';
+            ctx.fillRect(player.x + 15, player.y + 15, 20, 25);
+
+            // Wheels
+            ctx.fillStyle = '#000000';
+            ctx.beginPath();
+            ctx.arc(player.x + 15, player.y + 75, 8, 0, Math.PI * 2);
+            ctx.arc(player.x + 35, player.y + 75, 8, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Headlights
+            ctx.fillStyle = colors.yellow;
+            ctx.beginPath();
+            ctx.arc(player.x + 45, player.y + 45, 3, 0, Math.PI * 2);
+            ctx.arc(player.x + 45, player.y + 55, 3, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawObstacle(obstacle) {
+            ctx.fillStyle = colors.obstacle;
+            ctx.beginPath();
+            ctx.moveTo(obstacle.x + 25, obstacle.y + 5);
+            ctx.lineTo(obstacle.x + 45, obstacle.y + 25);
+            ctx.lineTo(obstacle.x + 25, obstacle.y + 45);
+            ctx.lineTo(obstacle.x + 5, obstacle.y + 25);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        function drawRoad() {
+            // Sky
+            ctx.fillStyle = colors.sky;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Grass
+            ctx.fillStyle = colors.grass;
+            ctx.fillRect(0, 0, 50, canvas.height);
+            ctx.fillRect(canvas.width - 50, 0, 50, canvas.height);
+
+            // Road
+            ctx.fillStyle = colors.road;
+            ctx.fillRect(50, 0, canvas.width - 100, canvas.height);
+
+            // Road lines
+            ctx.strokeStyle = colors.yellow;
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.moveTo(50, 0);
+            ctx.lineTo(50, canvas.height);
+            ctx.moveTo(canvas.width - 50, 0);
+            ctx.lineTo(canvas.width - 50, canvas.height);
+            ctx.stroke();
+
+            // Center lines
+            ctx.strokeStyle = colors.white;
+            ctx.lineWidth = 4;
+            for (let y = 0; y < canvas.height; y += 40) {
+                ctx.beginPath();
+                ctx.moveTo(canvas.width / 2 - 2, y);
+                ctx.lineTo(canvas.width / 2 - 2, y + 20);
+                ctx.moveTo(canvas.width / 2 + 2, y);
+                ctx.lineTo(canvas.width / 2 + 2, y + 20);
+                ctx.stroke();
+            }
+        }
+
+        function update() {
+            if (!gameRunning) return;
+
+            // Player movement
+            if (keys.ArrowLeft && player.x > 0) player.x -= player.speed;
+            if (keys.ArrowRight && player.x < canvas.width - player.width) player.x += player.speed;
+
+            // Update obstacles
+            obstacles.forEach(obstacle => {
+                obstacle.y += obstacle.speed;
+            });
+
+            // Remove off-screen obstacles
+            obstacles = obstacles.filter(obstacle => obstacle.y < canvas.height);
+
+            // Spawn new obstacles
+            if (Math.random() < 0.02) {
+                obstacles.push(createObstacle());
+            }
+
+            // Collision detection
+            obstacles.forEach(obstacle => {
+                if (player.x < obstacle.x + obstacle.width &&
+                    player.x + player.width > obstacle.x &&
+                    player.y < obstacle.y + obstacle.height &&
+                    player.y + player.height > obstacle.y) {
+                    gameRunning = false;
+                }
+            });
+
+            score++;
+            scoreElement.textContent = `Score: ${score}`;
+        }
+
+        function draw() {
+            drawRoad();
+            drawCar();
+            obstacles.forEach(drawObstacle);
+
+            if (!gameRunning) {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = colors.white;
+                ctx.font = '36px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('Game Over!', canvas.width / 2, canvas.height / 2 - 50);
+                ctx.fillText(`Final Score: ${score}`, canvas.width / 2, canvas.height / 2);
+                ctx.fillText('Tap to restart', canvas.width / 2, canvas.height / 2 + 50);
+            }
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Restart game on click/tap
+        canvas.addEventListener('click', () => {
+            if (!gameRunning) {
+                score = 0;
+                obstacles = [];
+                player.x = 175;
+                gameRunning = true;
+            }
+        });
+
+        // Start the game
+        gameLoop();
+    </script>
+</body>
+</html>
